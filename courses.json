@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-20",
+  "updated": "2026-12-02",
   "courses": [
     {
       "id": "annandale",
@@ -296,6 +296,23 @@
         { "name": "White (Women)", "rating": 77.1, "slope": 132, "par": 72, "yards": 6199 },
         { "name": "Red (Women)", "rating": 74.0, "slope": 127, "par": 72, "yards": 5640 },
         { "name": "Green (Women)", "rating": 70.5, "slope": 120, "par": 72, "yards": 5065 }
+      ]
+    },
+    {
+      "id": "boschenmeer-paarl",
+      "name": "Boschenmeer (Paarl Golf Club)",
+      "location": "Paarl, South Africa",
+      "par": [4,3,4,5,3,4,4,4,5,4,4,4,3,4,5,3,4,5],
+      "handicap": [6,18,4,12,8,10,2,14,16,5,3,7,9,1,17,15,11,13],
+      "tees": [
+        { "name": "Yellow (Men)", "rating": 72.9, "slope": 133, "par": 72 },
+        { "name": "White (Men)", "rating": 72.3, "slope": 132, "par": 72 },
+        { "name": "Blue (Men)", "rating": 69.9, "slope": 127, "par": 72 },
+        { "name": "Red (Men)", "rating": 66.9, "slope": 116, "par": 72 },
+        { "name": "Yellow (Women)", "rating": 79.9, "slope": 139, "par": 72 },
+        { "name": "White (Women)", "rating": 78.8, "slope": 139, "par": 72 },
+        { "name": "Blue (Women)", "rating": 76.2, "slope": 136, "par": 72 },
+        { "name": "Red (Women)", "rating": 72.4, "slope": 127, "par": 72 }
       ]
     }
   ]
