@@ -299,8 +299,8 @@
       ]
     },
     {
-      "id": "boschenmeer-paarl",
-      "name": "Boschenmeer (Paarl Golf Club)",
+      "id": "paarl-gc",
+      "name": "Paarl Golf Club (Boschenmeer)",
       "location": "Paarl, South Africa",
       "par": [4,3,4,5,3,4,4,4,5,4,4,4,3,4,5,3,4,5],
       "handicap": [6,18,4,12,8,10,2,14,16,5,3,7,9,1,17,15,11,13],
@@ -313,6 +313,56 @@
         { "name": "White (Women)", "rating": 78.8, "slope": 139, "par": 72 },
         { "name": "Blue (Women)", "rating": 76.2, "slope": 136, "par": 72 },
         { "name": "Red (Women)", "rating": 72.4, "slope": 127, "par": 72 }
+      ],
+      "layouts": [
+    {
+      "id": "boschenmeer",
+      "name": "Boschenmeer + River",
+      "par": [4,3,4,5,3,4,4,4,5,4,4,4,3,4,5,3,4,5],
+      "handicap": [6,18,4,12,8,10,2,14,16,5,3,7,9,1,17,15,11,13],
+      "tees": [
+        { "name": "Yellow (Men)", "rating": 72.9, "slope": 133, "par": 72 },
+        { "name": "White (Men)", "rating": 72.3, "slope": 132, "par": 72 },
+        { "name": "Blue (Men)", "rating": 69.9, "slope": 127, "par": 72 },
+        { "name": "Red (Men)", "rating": 66.9, "slope": 116, "par": 72 },
+        { "name": "Yellow (Women)", "rating": 79.9, "slope": 139, "par": 72 },
+        { "name": "White (Women)", "rating": 78.8, "slope": 139, "par": 72 },
+        { "name": "Blue (Women)", "rating": 76.2, "slope": 136, "par": 72 },
+        { "name": "Red (Women)", "rating": 72.4, "slope": 127, "par": 72 }
+      ]
+    },
+    {
+      "id": "winelands",
+      "name": "Winelands (Paarl + Boschenmeer)",
+      "par": [5,4,4,4,3,4,4,3,5,4,3,4,5,3,4,4,4,5],
+      "handicap": [8,10,2,6,18,4,16,14,12,5,17,3,11,7,9,1,13,15],
+      "tees": [
+        { "name": "Yellow (Men)", "rating": 72.2, "slope": 127, "par": 72 },
+        { "name": "White (Men)", "rating": 71.7, "slope": 126, "par": 72 },
+        { "name": "Blue (Men)", "rating": 69.4, "slope": 122, "par": 72 },
+        { "name": "Red (Men)", "rating": 66.4, "slope": 113, "par": 72 },
+        { "name": "Yellow (Women)", "rating": 79.1, "slope": 137, "par": 72 },
+        { "name": "White (Women)", "rating": 77.9, "slope": 137, "par": 72 },
+        { "name": "Blue (Women)", "rating": 75.6, "slope": 134, "par": 72 },
+        { "name": "Red (Women)", "rating": 72.1, "slope": 126, "par": 72 }
+      ]
+    },
+    {
+      "id": "old",
+      "name": "Old Course (River + Paarl)",
+      "par": [4,4,4,3,4,5,3,4,5,5,4,4,4,3,4,4,3,5],
+      "handicap": [5,3,7,9,1,17,15,11,13,8,10,2,6,18,4,16,14,12],
+      "tees": [
+        { "name": "Yellow (Men)", "rating": 72.7, "slope": 134, "par": 72 },
+        { "name": "White (Men)", "rating": 71.5, "slope": 134, "par": 72 },
+        { "name": "Blue (Men)", "rating": 69.7, "slope": 127, "par": 72 },
+        { "name": "Red (Men)", "rating": 67.1, "slope": 115, "par": 72 },
+        { "name": "Yellow (Women)", "rating": 79.5, "slope": 137, "par": 72 },
+        { "name": "White (Women)", "rating": 78.2, "slope": 136, "par": 72 },
+        { "name": "Blue (Women)", "rating": 75.9, "slope": 134, "par": 72 },
+        { "name": "Red (Women)", "rating": 72.3, "slope": 125, "par": 72 }
+      ]
+    }
       ]
     }
   ]

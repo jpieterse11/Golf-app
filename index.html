@@ -219,7 +219,7 @@ var MP = (function () {
       wheelPairs: [true, true, true],
       useHcp: true,
       tee: "Blue", slope: "128", rating: "70.4", teePar: "",
-      course: snapshotOf(ANNANDALE), courseId: "annandale",
+      course: snapshotOf(ANNANDALE), courseId: "annandale", layoutId: "", layoutName: "",
       allowance: "90",
       front: "10", back: "10", overall: "10",
       autoPress: true,
@@ -329,6 +329,9 @@ var MP = (function () {
     if (!(Number(state.stbAmt) >= 0) || String(state.stbAmt == null ? "" : state.stbAmt).trim() === "") state.stbAmt = d.stbAmt; /* older saves have no Stableford fields */
     if (!(Number(state.nineAmt) >= 0) || String(state.nineAmt == null ? "" : state.nineAmt).trim() === "") state.nineAmt = d.nineAmt; /* older saves have no Nine Points stake */
     state.nineSweep = state.nineSweep === true; /* missing or anything else stays off */
+    if (typeof state.layoutId !== "string") state.layoutId = "";
+    if (typeof state.layoutName !== "string") state.layoutName = "";
+    if (state.courseId === "boschenmeer-paarl") { state.courseId = "paarl-gc"; if (!state.layoutId) state.layoutId = "boschenmeer"; } /* the first Paarl card is now the Boschenmeer + River layout */
     state.wolfN = wolfCount(state.wolfN);
     ["skinMode", "vegasMode", "wolfMode"].forEach(function (k) { if (state[k] !== "net" && state[k] !== "gross") state[k] = d[k]; });
     var o = state.wolfOrder, okOrder = Array.isArray(o) && o.length === 5 && [0, 1, 2, 3, 4].every(function (i) { return o.indexOf(i) >= 0; });
@@ -445,9 +448,22 @@ var MP = (function () {
   };
 
   /* ---- Courses: validate, import/export, snapshot ---- */
+  function teeSnap(t) {
+    var x = { name: t.name, rating: t.rating, slope: t.slope };
+    if (t.par) x.par = t.par;
+    if (t.yards) x.yards = t.yards;
+    return x;
+  }
   function snapshotOf(c) {
-    var o = { id: c.id || "", name: c.name, location: c.location || "", par: c.par.slice(), si: c.si.slice(), tees: c.tees.map(function (t) { var x = { name: t.name, rating: t.rating, slope: t.slope }; if (t.par) x.par = t.par; if (t.yards) x.yards = t.yards; return x; }) };
+    var o = { id: c.id || "", name: c.name, location: c.location || "", par: (c.par || []).slice(), si: (c.si || []).slice(), tees: (c.tees || []).map(teeSnap) };
+    if (c.layouts && c.layouts.length) o.layouts = c.layouts.map(function (L) { return { id: L.id, name: L.name, par: L.par.slice(), si: L.si.slice(), tees: L.tees.map(teeSnap) }; });
     return o;
+  }
+  function layoutsOf(course) { return course && Array.isArray(course.layouts) ? course.layouts : []; }
+  function pickLayout(course, layoutId) {
+    var list = layoutsOf(course); if (!list.length) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === layoutId) return list[i];
+    return list[0];
   }
   function toNum(v) { if (typeof v === "number") return v; if (typeof v === "string" && v.trim() !== "") return Number(v.trim()); return NaN; }
   function checkCourse(raw) {
@@ -496,6 +512,27 @@ var MP = (function () {
         if (par && tee.rating >= 50 && tee.rating <= 90 && Math.abs(tee.rating - par) > 15) errors.push(w + "rating " + tee.rating + " does not look right for par " + par + ".");
         c.tees.push(tee);
       });
+    }
+    if (Array.isArray(raw.layouts) && raw.layouts.length) {
+      if (raw.layouts.length > 12) errors.push("Too many layouts (12 max).");
+      else {
+        var lids = {}, lnames = {}, layouts = [];
+        raw.layouts.forEach(function (L, i) {
+          var label = "Layout " + (i + 1);
+          if (!L || typeof L !== "object") { errors.push(label + " is invalid."); return; }
+          var id = typeof L.id === "string" ? L.id.trim() : "", nm = cleanName(L.name);
+          if (nm) label = "Layout " + nm;
+          if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id)) errors.push(label + " needs an id of letters, numbers, - or _.");
+          else if (lids[id]) errors.push(label + " has a duplicate id."); else lids[id] = 1;
+          if (!nm) errors.push(label + " needs a name.");
+          else if (nm.length > 60) errors.push(label + " name is too long.");
+          else if (lnames[normName(nm)]) errors.push(label + " has a duplicate name."); else lnames[normName(nm)] = 1;
+          var sub = checkCourse({ name: nm || "Layout", par: L.par, handicap: L.handicap !== undefined ? L.handicap : L.si, tees: L.tees });
+          if (!sub.ok) sub.errors.forEach(function (e) { errors.push(label + ": " + e); });
+          else layouts.push({ id: id, name: nm, par: sub.course.par, si: sub.course.si, tees: sub.course.tees });
+        });
+        if (!errors.length) c.layouts = layouts;
+      }
     }
     return { ok: errors.length === 0, errors: errors, course: errors.length ? c : snapshotOf(c) };
   }
@@ -546,16 +583,49 @@ var MP = (function () {
     state.tee = t.name; state.slope = String(t.slope); state.rating = String(t.rating); state.teePar = t.par ? String(t.par) : "";
     return true;
   }
-  /* Copies the course into the round (so later edits to the saved course never change this round) and sets par, hole handicaps, tee rating/slope. */
-  function applyCourse(state, course, teeName) {
+  /* Copies one layout's par, stroke index and tees onto the round. The course snapshot keeps the whole layout list. */
+  function applyLayout(state, course, layoutId) {
+    var layout = pickLayout(course, layoutId);
+    if (!layout) return false;
+    state.layoutId = layout.id; state.layoutName = layout.name;
+    state.par = layout.par.map(String); state.si = layout.si.map(String);
+    state.course.par = layout.par.slice(); state.course.si = layout.si.slice();
+    state.course.tees = layout.tees.map(teeSnap);
+    if (!layoutsOf(state.course).length && layoutsOf(course).length) state.course.layouts = snapshotOf(course).layouts;
+    if (!applyTee(state, state.tee)) applyTee(state, layout.tees[0].name);
+    return true;
+  }
+  /* Copies the course into the round (so later edits to the saved course never change this round) and sets par, hole handicaps, tee rating/slope.
+     A course with layouts plays the requested layout, or the first one. A course without layouts is unchanged. */
+  function applyCourse(state, course, teeName, layoutId) {
+    var prevId = state.courseId, keepLayout = layoutId !== undefined ? layoutId : (prevId === course.id ? state.layoutId : "");
     state.course = snapshotOf(course); state.courseId = course.id;
-    state.par = course.par.map(String); state.si = course.si.map(String);
-    if (!applyTee(state, teeName || state.tee)) applyTee(state, course.tees[0].name);
+    if (layoutsOf(course).length) applyLayout(state, course, keepLayout);
+    else {
+      state.layoutId = ""; state.layoutName = "";
+      state.par = course.par.map(String); state.si = course.si.map(String);
+    }
+    if (!applyTee(state, teeName || state.tee)) applyTee(state, state.course.tees[0].name);
     return state;
+  }
+  function layoutSig(c) {
+    return layoutsOf(c).map(function (L) {
+      return [L.id, L.name, L.par.join(","), L.si.join(","), L.tees.map(function (t) { return [t.name, t.rating, t.slope, t.par || ""].join("/"); }).join("|")].join(":");
+    }).join("||");
+  }
+  function playSig(c) {
+    return [(c.par || []).join(","), (c.si || []).join(","), (c.tees || []).map(function (t) { return [t.name, t.rating, t.slope, t.par || "", t.yards || ""].join("/"); }).join("|")].join(":");
   }
   function courseChanged(state, live) {
     if (!live) return false;
+    if (layoutsOf(live).length) {
+      if (layoutsOf(state.course).length) return layoutSig(state.course) !== layoutSig(live);
+      var saved = playSig(state.course);
+      for (var i = 0; i < live.layouts.length; i++) if (playSig(live.layouts[i]) === saved) return false;
+      return true;
+    }
     var a = snapshotOf(state.course), b = snapshotOf(live); a.id = b.id = "";
+    delete a.layouts; delete b.layouts;
     return JSON.stringify(a) !== JSON.stringify(b);
   }
   /* Rating/slope/yards previously shipped for stock Annandale, plus the current GHIN set. A saved round whose tees are
@@ -1368,7 +1438,7 @@ var MP = (function () {
       "GHIN POST REQUEST",
       "Golfer: " + nameOf(state, playerIndex),
       "Date: " + date,
-      "Course: " + ((state.course && state.course.name) || "Course"),
+      "Course: " + ((state.course && state.course.name) || "Course") + (state.layoutName ? " (" + state.layoutName + ")" : ""),
       "Tee: " + tee,
       "Holes 1-9: " + front.join(" ") + " = " + ft,
       "Holes 10-18: " + back.join(" ") + " = " + bt,
@@ -1381,7 +1451,7 @@ var MP = (function () {
   return {
     COURSE_FORMAT: COURSE_FORMAT, COURSES_KEY: COURSES_KEY, ANNANDALE: ANNANDALE, checkCourse: checkCourse, exportCourse: exportCourse, importCourse: importCourse, snapshotOf: snapshotOf,
     newCourseId: newCourseId, loadCourses: loadCourses, saveCourses: saveCourses, allCourses: allCourses, sortCourses: sortCourses, findCourse: findCourse, uniqueCourseName: uniqueCourseName,
-    applyTee: applyTee, applyCourse: applyCourse, courseChanged: courseChanged, refreshBuiltinAnnandale: refreshBuiltinAnnandale,
+    applyTee: applyTee, applyCourse: applyCourse, applyLayout: applyLayout, layoutsOf: layoutsOf, pickLayout: pickLayout, courseChanged: courseChanged, refreshBuiltinAnnandale: refreshBuiltinAnnandale,
     skins: skins, stableford: stableford, stablefordPoints: stablefordPoints, nineSplit: nineSplit, ninePoints: ninePoints, ownStrokes: ownStrokes, birdies: birdies, vegas: vegas, vegasNumber: vegasNumber, wolfGame: wolfGame, snake: snake, roundHasSnake: roundHasSnake, togglePutt: togglePutt, setSnakeLast: setSnakeLast, emptyHoleStrs: emptyHoleStrs, undoPushSnake: undoPushSnake, wolfOf: wolfOf, wolfCount: wolfCount, wolfOrderOf: wolfOrderOf, emptyWolf: emptyWolf, normalizeGame: normalizeGame, GAMES: GAMES, firstName: firstName, teamLabel: teamLabel,
     settleAll: settleAll, undoPush: undoPush, undoPushWolf: undoPushWolf, undoPop: undoPop, diffEvents: diffEvents, holeComplete: holeComplete,
     mergeFeedPlayers: mergeFeedPlayers, loadDismissed: loadDismissed, addDismissed: addDismissed, DISMISS_KEY: DISMISS_KEY, ROSTER_KEY: ROSTER_KEY, FAVORITES: FAVORITES, normName: normName, cleanName: cleanName, validIndex: validIndex, missingIndexes: missingIndexes, seedRoster: seedRoster, parseRoster: parseRoster,
@@ -1564,13 +1634,24 @@ if (typeof module !== "undefined") module.exports = MP;
     if (pt === "Custom") { S.tee = "Custom"; S.slope = ps; S.rating = pr; S.teePar = pp; }
     S.hole = Math.min(S.hole, 17); save(); render();
   }
+  function layoutChoices() {
+    var live = findC(S.courseId);
+    var list = MP.layoutsOf(live);
+    return list.length ? list : MP.layoutsOf(S.course);
+  }
+  function layoutLabel() {
+    if (!S.layoutId) return "";
+    var list = layoutChoices();
+    for (var i = 0; i < list.length; i++) if (list[i].id === S.layoutId) return list[i].name;
+    return S.layoutName || "";
+  }
   function confirmSwitch(c) {
     if (MP.roundHasScores(S) && !window.confirm("Switch to " + c.name + "? Scores are kept, and par, hole handicaps and strokes recalculate for the new course.")) return false;
     return true;
   }
   function courseLine() {
-    var t = S.tee === "Custom" ? "Custom tee" : S.tee + " tees";
-    return '<div class="cname"><b>' + esc(S.course.name) + "</b> · " + esc(t) + " · " + esc(S.rating) + " / " + esc(S.slope) + " · Par " + (Number(S.teePar) || MP.coursePar(S)) + "</div>";
+    var t = S.tee === "Custom" ? "Custom tee" : S.tee + " tees", layout = layoutLabel();
+    return '<div class="cname"><b>' + esc(S.course.name) + (layout ? " · " + esc(layout) : "") + "</b> · " + esc(t) + " · " + esc(S.rating) + " / " + esc(S.slope) + " · Par " + (Number(S.teePar) || MP.coursePar(S)) + "</div>";
   }
   function parSum(c) { return c.par.reduce(function (a, b) { return a + (Number(b) || 0); }, 0); }
   function viewCourses() {
@@ -1589,7 +1670,7 @@ if (typeof module !== "undefined") module.exports = MP;
     all.forEach(function (c) {
       var kind = courseKind(c), cur = c.id === S.courseId, mine = kind === "my course";
       o += '<div class="card"><b style="font-size:18px">' + esc(c.name) + "</b>" + (cur ? '<span class="badge">in use</span>' : "") + (adv || mine ? '<span class="badge">' + kind + "</span>" : "") +
-        '<div class="sub small">' + esc(c.location ? c.location + " · " : "") + "Par " + parSum(c) + " · " + c.tees.length + " tee" + (c.tees.length === 1 ? "" : "s") + ": " + esc(c.tees.map(function (t) { return t.name; }).join(", ")) + "</div>" +
+        '<div class="sub small">' + esc(c.location ? c.location + " · " : "") + (MP.layoutsOf(c).length ? MP.layoutsOf(c).length + " layouts: " + esc(c.layouts.map(function (L) { return L.name; }).join(", ")) + " · " : "") + "Par " + parSum(c) + " · " + c.tees.length + " tee" + (c.tees.length === 1 ? "" : "s") + ": " + esc(c.tees.map(function (t) { return t.name; }).join(", ")) + "</div>" +
         '<div class="cb" style="grid-template-columns:1fr"><button class="btn pri" data-act="usecourse" data-v="' + esc(c.id) + '">Use for this round</button></div>' +
         (adv ? '<div class="cb"><button class="btn" data-act="dupcourse" data-v="' + esc(c.id) + '">Duplicate</button><button class="btn" data-act="expcourse" data-v="' + esc(c.id) + '">Export</button>' +
           (mine ? '<button class="btn" data-act="editcourse" data-v="' + esc(c.id) + '">Edit</button><button class="btn dng" data-act="delcourse" data-v="' + esc(c.id) + '">Delete</button>' : "") + "</div>" : "") + "</div>";
@@ -1756,9 +1837,11 @@ if (typeof module !== "undefined") module.exports = MP;
       h += '<div class="card"><div class="sub" style="margin-bottom:6px">' + esc(playerLabel(p)) + "</div>" + pickSel(p, calc.active) + '<div class="grid2">' +
         txt("Name", "names", S.names[p], "Player " + (p + 1), "", p) + idxField(p) + "</div></div>";
     });
-    var liveC = findC(S.courseId), tp = Number(S.teePar) || MP.coursePar(S);
-    h += "<h2>Course</h2>" + '<div class="cbanner"><img src="course-banner.jpg" width="1200" height="450" alt="Aerial view of the golf course: green fairways, bunkers and trees, with the clubhouse on the right and mountains in the background" loading="lazy" decoding="async" onerror="this.closest(\'.cbanner\').style.display=\'none\'"></div>' + "<div class=\"card\"><label class=\"f\">Course</label><select data-k=\"course\">" + courseOpts() + "</select>" +
-      '<div class="sub small" style="margin:4px 2px 0">' + esc(S.course.location ? S.course.location + " · " : "") + "Par " + tp + " · " + S.course.tees.length + " tee" + (S.course.tees.length === 1 ? "" : "s") + "</div>" +
+    var liveC = findC(S.courseId), tp = Number(S.teePar) || MP.coursePar(S), layouts = layoutChoices(), layoutNow = layoutLabel();
+    if (layoutNow && S.layoutName !== layoutNow) S.layoutName = layoutNow;
+    var layoutUi = layouts.length ? '<label class="f" style="margin-top:12px">Layout</label><select data-k="layout" aria-label="Course layout">' + layouts.map(function (L) { return '<option value="' + esc(L.id) + '"' + (L.id === (S.layoutId || layouts[0].id) ? " selected" : "") + ">" + esc(L.name) + "</option>"; }).join("") + "</select>" : "";
+    h += "<h2>Course</h2>" + '<div class="cbanner"><img src="course-banner.jpg" width="1200" height="450" alt="Aerial view of the golf course: green fairways, bunkers and trees, with the clubhouse on the right and mountains in the background" loading="lazy" decoding="async" onerror="this.closest(\'.cbanner\').style.display=\'none\'"></div>' + "<div class=\"card\"><label class=\"f\">Course</label><select data-k=\"course\">" + courseOpts() + "</select>" + layoutUi +
+      '<div class="sub small" style="margin:4px 2px 0">' + esc(S.course.location ? S.course.location + " · " : "") + (layoutNow ? esc(layoutNow) + " · " : "") + "Par " + tp + " · " + S.course.tees.length + " tee" + (S.course.tees.length === 1 ? "" : "s") + "</div>" +
       (liveC && MP.courseChanged(S, liveC) ? '<div class="msg" style="margin-top:8px"><b>' + esc(liveC.name) + '</b> was edited since this round started. This round still uses the old version.<button class="btn" style="margin-top:8px" data-act="updcourse">Update from course</button></div>' : "") +
       '<button class="btn" style="margin-top:10px" data-act="go" data-v="courses">Manage courses ›</button>' +
       '<label class="f" style="margin-top:12px">Tee</label><select data-k="tee">' +
@@ -2405,6 +2488,12 @@ if (typeof module !== "undefined") module.exports = MP;
     if (k === "edpar") { ed.par[Number(el.getAttribute("data-i"))] = Number(el.value); render(); return; }
     if (k === "edsi") { ed.si[Number(el.getAttribute("data-i"))] = Number(el.value); render(); return; }
     if (k === "course") { var nc = findC(el.value); if (nc && nc.id !== S.courseId && confirmSwitch(nc)) switchCourse(nc); else render(); return; }
+    if (k === "layout") {
+      var lc = findC(S.courseId) || S.course, chosen = MP.pickLayout(lc, el.value);
+      if (!chosen || chosen.id === S.layoutId) return;
+      if (MP.roundHasScores(S) && !window.confirm("Switch to " + chosen.name + "? Scores are kept, and par, hole handicaps and strokes recalculate for this layout.")) { render(); return; }
+      MP.applyLayout(S, lc, chosen.id); save(); render(); return;
+    }
     if (k === "wolforder") {
       var ord = MP.wolfOrderOf(S), pos = Number(el.getAttribute("data-i")), np = Number(el.value), at = ord.indexOf(np);
       if (at >= 0 && pos >= 0 && pos < ord.length) { var tmp = ord[pos]; ord[pos] = ord[at]; ord[at] = tmp; S.wolfOrder = ord.concat(S.wolfOrder.filter(function (x) { return ord.indexOf(x) < 0; })); save(); }

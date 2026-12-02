@@ -464,38 +464,63 @@ test("BlackHorse North is par 72 with men's and women's tees, and hole yards sum
   assert.strictEqual(women.course.tees[6].yards, 7301);
 });
 
-test("Boschenmeer Paarl is the club's 19-9 card: par 72, eight rated tees, no yards", function () {
-  var raw = courses.filter(function (c) { return c.id === "boschenmeer-paarl"; })[0];
+test("Paarl has three layouts, Boschenmeer + River is the default, and a saved boschenmeer-paarl round still loads", function () {
+  var raw = courses.filter(function (c) { return c.id === "paarl-gc"; })[0];
   assert.ok(raw, "course missing");
+  assert.strictEqual(courses.some(function (c) { return c.id === "boschenmeer-paarl"; }), false);
   var checked = MP.checkCourse(raw);
   assert.strictEqual(checked.ok, true, checked.errors && checked.errors.join("; "));
   var c = checked.course;
-  assert.strictEqual(c.name, "Boschenmeer (Paarl Golf Club)");
+  assert.strictEqual(c.name, "Paarl Golf Club (Boschenmeer)");
   assert.strictEqual(c.location, "Paarl, South Africa");
-  same(c.par, [4, 3, 4, 5, 3, 4, 4, 4, 5, 4, 4, 4, 3, 4, 5, 3, 4, 5]);
-  assert.strictEqual(c.par.reduce(function (a, b) { return a + b; }, 0), 72);
-  same(c.si, [6, 18, 4, 12, 8, 10, 2, 14, 16, 5, 3, 7, 9, 1, 17, 15, 11, 13]);
-  var seen = {};
-  c.si.forEach(function (n) { seen[n] = (seen[n] || 0) + 1; });
-  for (var k = 1; k <= 18; k++) assert.strictEqual(seen[k], 1);
-  same(c.tees.map(function (t) { return [t.name, t.rating, t.slope, t.par, t.yards || null]; }), [
-    ["Yellow (Men)", 72.9, 133, 72, null],
-    ["White (Men)", 72.3, 132, 72, null],
-    ["Blue (Men)", 69.9, 127, 72, null],
-    ["Red (Men)", 66.9, 116, 72, null],
-    ["Yellow (Women)", 79.9, 139, 72, null],
-    ["White (Women)", 78.8, 139, 72, null],
-    ["Blue (Women)", 76.2, 136, 72, null],
-    ["Red (Women)", 72.4, 127, 72, null]
-  ]);
-  raw.tees.forEach(function (t) { assert.strictEqual(Object.prototype.hasOwnProperty.call(t, "yards"), false); });
+  assert.strictEqual(c.layouts.length, 3);
+  same(c.layouts.map(function (L) { return L.id; }), ["boschenmeer", "winelands", "old"]);
+  same(c.layouts.map(function (L) { return L.name; }), ["Boschenmeer + River", "Winelands (Paarl + Boschenmeer)", "Old Course (River + Paarl)"]);
+  c.layouts.forEach(function (L) {
+    assert.strictEqual(L.par.reduce(function (a, b) { return a + b; }, 0), 72, L.name);
+    var seen = {};
+    L.si.forEach(function (n) { seen[n] = (seen[n] || 0) + 1; });
+    for (var k = 1; k <= 18; k++) assert.strictEqual(seen[k], 1, L.name + " stroke " + k);
+    L.tees.forEach(function (t) { assert.strictEqual(t.yards, undefined); });
+    ["Yellow (Men)", "Red (Women)"].forEach(function (teeName) {
+      var s = MP.defaultState();
+      s.indexes = ["10", "12", "", "", ""];
+      MP.applyCourse(s, c, teeName, L.id);
+      assert.strictEqual(s.layoutId, L.id);
+      assert.strictEqual(s.layoutName, L.name);
+      assert.strictEqual(s.tee, teeName);
+      var calc = MP.compute(s);
+      assert.strictEqual(calc.courseH[0], expectCourse(10, Number(s.slope), Number(s.rating), 72));
+      assert.strictEqual(calc.courseH[1], expectCourse(12, Number(s.slope), Number(s.rating), 72));
+    });
+  });
+  same(c.layouts[0].par, [4, 3, 4, 5, 3, 4, 4, 4, 5, 4, 4, 4, 3, 4, 5, 3, 4, 5]);
+  same(c.layouts[1].par, [5, 4, 4, 4, 3, 4, 4, 3, 5, 4, 3, 4, 5, 3, 4, 4, 4, 5]);
+  same(c.layouts[2].par, [4, 4, 4, 3, 4, 5, 3, 4, 5, 5, 4, 4, 4, 3, 4, 4, 3, 5]);
   var s = round({ course: c, tee: "Yellow (Men)", indexes: ["10", "12", "", "", ""], allowance: "100" });
+  assert.strictEqual(s.layoutId, "boschenmeer");
   assert.strictEqual(s.slope, "133");
   assert.strictEqual(Number(s.rating), 72.9);
-  assert.strictEqual(MP.coursePar(s), 72);
-  var women = round({ course: c, tee: "Yellow (Women)", indexes: ["10", "12", "", "", ""], allowance: "100" });
-  assert.strictEqual(women.slope, "139");
-  assert.strictEqual(Number(women.rating), 79.9);
+  assert.strictEqual(s.par[0], "4");
+  MP.applyLayout(s, c, "winelands");
+  assert.strictEqual(s.layoutId, "winelands");
+  assert.strictEqual(s.layoutName, "Winelands (Paarl + Boschenmeer)");
+  assert.strictEqual(s.slope, "127");
+  assert.strictEqual(Number(s.rating), 72.2);
+  assert.strictEqual(s.par[0], "5");
+  assert.strictEqual(s.si[4], "18");
+  var plain = MP.defaultState();
+  MP.applyCourse(plain, MP.ANNANDALE, "Blue");
+  assert.strictEqual(plain.layoutId, "");
+  assert.strictEqual(plain.layoutName, "");
+  assert.strictEqual(plain.slope, "128");
+  var legacy = MP.defaultState();
+  legacy.courseId = "boschenmeer-paarl";
+  legacy.layoutId = "";
+  MP.normalizeGame(legacy);
+  assert.strictEqual(legacy.courseId, "paarl-gc");
+  assert.strictEqual(legacy.layoutId, "boschenmeer");
+  assert.strictEqual(MP.courseChanged(s, c), false);
 });
 
 test("GHIN post message is gross scores only, with the Nov 7 Annandale 41/41/82 card", function () {
