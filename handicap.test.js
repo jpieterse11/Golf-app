@@ -737,5 +737,91 @@ test("Nine Points sweep gives 9-0-0 only for a net win of 3 or more, and stays o
   assert.strictEqual(legacy.nineSweep, true);
 });
 
+test("press toast labels Front 9, Back 9, and Overall; Overall is never Back 9", function () {
+  assert.strictEqual(MP.pressSideLabel("Front"), "Front 9");
+  assert.strictEqual(MP.pressSideLabel("Back"), "Back 9");
+  assert.strictEqual(MP.pressSideLabel("Overall"), "Overall");
+  assert.notStrictEqual(MP.pressSideLabel("Overall"), "Back 9");
+
+  function nassauRound(scores) {
+    return round({
+      slope: 113, rating: 72, teePar: 72, indexes: ["0", "0", "", "", ""],
+      game: "nassau", format: "singles", useHcp: false, names: ["Al", "Bob", "", "", ""],
+      scores: scores
+    });
+  }
+  function holeWins(pairs) {
+    var scores = MP.emptyScores();
+    pairs.forEach(function (pair, h) {
+      if (!pair) return;
+      scores[0][h] = String(pair[0]);
+      scores[1][h] = String(pair[1]);
+    });
+    return scores;
+  }
+
+  var frontPrev = nassauRound(holeWins([[3, 5]]));
+  var frontNext = nassauRound(holeWins([[3, 5], [3, 5]]));
+  var frontEv = MP.diffEvents(frontPrev, frontNext).filter(function (e) { return e.type === "press"; });
+  assert.strictEqual(frontEv.length, 1);
+  assert.strictEqual(frontEv[0].text, "Press started on #3: Bob 2 down (Front 9)");
+
+  var backPrevScores = holeWins([]);
+  backPrevScores[0][9] = "3"; backPrevScores[1][9] = "5";
+  var backNextScores = holeWins([]);
+  backNextScores[0][9] = "3"; backNextScores[1][9] = "5";
+  backNextScores[0][10] = "3"; backNextScores[1][10] = "5";
+  var backEv = MP.diffEvents(nassauRound(backPrevScores), nassauRound(backNextScores)).filter(function (e) { return e.type === "press"; });
+  assert.strictEqual(backEv.length, 1);
+  assert.strictEqual(backEv[0].text, "Press started on #12: Bob 2 down (Back 9)");
+
+  var htmlNow = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  assert.ok(htmlNow.indexOf("pressSideLabel(bt.kind)") >= 0);
+  assert.ok(htmlNow.indexOf('bt.kind === "Front" ? "Front 9" : "Back 9"') < 0);
+});
+
+test("default allowance is 100% singles and 90% team or wheel, independent of game and change order", function () {
+  assert.strictEqual(MP.defaultAllowance("singles"), "100");
+  assert.strictEqual(MP.defaultAllowance("bestball"), "90");
+  assert.strictEqual(MP.defaultAllowance("wheel"), "90");
+
+  function applyGame(state, game) { state.game = game; state.allowance = MP.defaultAllowance(state.format); }
+  function applyFormat(state, format) { state.format = format; state.allowance = MP.defaultAllowance(state.format); }
+
+  var formatThenGame = { game: "nassau", format: "singles", allowance: "100" };
+  applyFormat(formatThenGame, "bestball");
+  applyGame(formatThenGame, "skins");
+  assert.strictEqual(formatThenGame.allowance, "90");
+
+  var gameThenFormat = { game: "nassau", format: "singles", allowance: "100" };
+  applyGame(gameThenFormat, "skins");
+  applyFormat(gameThenFormat, "bestball");
+  assert.strictEqual(gameThenFormat.allowance, "90");
+  assert.strictEqual(formatThenGame.allowance, gameThenFormat.allowance);
+
+  var nassauTeam = { game: "skins", format: "singles", allowance: "100" };
+  applyGame(nassauTeam, "nassau");
+  applyFormat(nassauTeam, "wheel");
+  assert.strictEqual(nassauTeam.allowance, "90");
+
+  var backToSingles = { game: "skins", format: "bestball", allowance: "90" };
+  applyFormat(backToSingles, "singles");
+  applyGame(backToSingles, "stableford");
+  assert.strictEqual(backToSingles.allowance, "100");
+
+  var manual = { game: "skins", format: "bestball", allowance: "80" };
+  assert.strictEqual(manual.allowance, "80");
+  applyGame(manual, "vegas");
+  assert.strictEqual(manual.allowance, "90");
+  manual.allowance = "75";
+  applyFormat(manual, "wheel");
+  assert.strictEqual(manual.allowance, "90");
+
+  var htmlNow = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  assert.ok(htmlNow.indexOf('S.allowance = MP.defaultAllowance(S.format)') >= 0);
+  assert.ok(htmlNow.indexOf('v === "nassau" ? (S.format === "singles" ? "100" : "90") : "100"') < 0);
+  assert.strictEqual((htmlNow.match(/S\.allowance = MP\.defaultAllowance\(S\.format\)/g) || []).length, 2);
+});
+
 if (failed) { console.error("\n" + failed + " failed"); process.exit(1); }
 console.log("\nall handicap tests passed");

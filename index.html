@@ -355,6 +355,10 @@ var MP = (function () {
     if (tp > 0) return tp;
     return state.par.reduce(function (a, p) { return a + (Number(p) || 0); }, 0);
   }
+  /* Default allowance depends only on format: 100% singles, 90% any team or wheel. Game does not change it. */
+  function defaultAllowance(format) {
+    return format === "singles" ? "100" : "90";
+  }
 
   function matchDefs(state) {
     if (state.game && state.game !== "nassau") return []; /* Nassau matches only exist when Nassau is the selected game */
@@ -943,6 +947,12 @@ var MP = (function () {
     var l = b.label.replace(/ \(from hole \d+\)/, "");
     return l === "Front" ? "Front 9" : l === "Back" ? "Back 9" : l === "Overall" ? "Overall match" : l.replace(/^Front/, "Front 9").replace(/^Back/, "Back 9");
   }
+  /* Press toast side name. Front and Back stay "Front 9" / "Back 9". Overall is "Overall", never "Back 9". */
+  function pressSideLabel(kind) {
+    if (kind === "Front") return "Front 9";
+    if (kind === "Overall") return "Overall";
+    return "Back 9";
+  }
   function firstName(state, p) { var n = String(state.names[p] || "").trim().split(/\s+/)[0]; return n ? n.slice(0, 10) : "P" + (p + 1); }
   function teamLabel(state, side) { return side.map(function (p) { return firstName(state, p); }).join(" & "); }
   function diffEvents(prevS, nextS) {
@@ -958,7 +968,7 @@ var MP = (function () {
         if (!pb) {
           if (/press/.test(bt.label) && i > 0) {
             var lead = rb.bets[i - 1], downSide = lead.running > 0 ? 1 : 0;
-            ev.push({ type: "press", match: k, text: "Press started on #" + (bt.start + 1) + ": " + sideName(nextS, rb.sides[downSide]) + " " + Math.max(Math.abs(lead.running), 2) + " down (" + (bt.kind === "Front" ? "Front 9" : "Back 9") + (both ? ", " + both : "") + ")" });
+            ev.push({ type: "press", match: k, text: "Press started on #" + (bt.start + 1) + ": " + sideName(nextS, rb.sides[downSide]) + " " + Math.max(Math.abs(lead.running), 2) + " down (" + pressSideLabel(bt.kind) + (both ? ", " + both : "") + ")" });
           }
         }
         var wasFinal = pb ? betStatus(prevS, pb, ra.sides).final : false;
@@ -1465,7 +1475,7 @@ var MP = (function () {
     emptyScores: emptyScores, defaultState: defaultState, strokesOn: strokesOn, parseIndex: parseIndex, money: money, signedMoney: signedMoney,
     ghinHoleNumber: ghinHoleNumber, ghinDefaultPlayer: ghinDefaultPlayer, ghinPostMessage: ghinPostMessage,
     runBets: runBets, activePlayers: activePlayers, nameOf: nameOf, sideName: sideName, coursePar: coursePar, matchDefs: matchDefs,
-    compute: compute, betStatus: betStatus, settle: settle
+    compute: compute, betStatus: betStatus, settle: settle, defaultAllowance: defaultAllowance, pressSideLabel: pressSideLabel
   };
 })();
 if (typeof module !== "undefined") module.exports = MP;
@@ -2357,14 +2367,14 @@ if (typeof module !== "undefined") module.exports = MP;
     var a = el.getAttribute("data-act"), v = el.getAttribute("data-v"), p = Number(el.getAttribute("data-p"));
     if (e.isTrusted && (a === "plus" || a === "pplus") && Date.now() < skipPlusUntil) return;
     if (a === "go") go(v);
-    else if (a === "game") { S.game = v; S.allowance = v === "nassau" ? (S.format === "singles" ? "100" : "90") : "100"; S.view = 0; save(); render(); }
+    else if (a === "game") { S.game = v; S.allowance = MP.defaultAllowance(S.format); S.view = 0; save(); render(); }
     else if (a === "stbN") { S.stbN = Number(v); save(); render(); }
     else if (a === "skinN") { S.skinN = Number(v); save(); render(); }
     else if (a === "wolfN") { S.wolfN = MP.wolfCount(v); save(); render(); }
     else if (a === "wolfpick") setWolf(S.hole, v);
     else if (a === "putt") setPutt(p);
     else if (a === "snakelast") pickSnakeLast(p);
-    else if (a === "format") { S.format = v; S.allowance = v === "singles" ? "100" : "90"; S.view = 0; save(); render(); }
+    else if (a === "format") { S.format = v; S.allowance = MP.defaultAllowance(S.format); S.view = 0; save(); render(); }
     else if (a === "view") { S.view = Number(v); save(); render(); }
     else if (a === "hole") { S.hole = Number(v); save(); render(); }
     else if (a === "prev") { if (S.hole > 0) { S.hole--; save(); render(); } }
